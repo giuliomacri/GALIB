@@ -1,0 +1,16 @@
+# SPICE kernels (download them from NAIF, see README.md)
+matlab/kernels/*
+!matlab/kernels/README.md
+
+# MATLAB outputs
+*.mat
+*.asv
+*.fig
+matlab/images/
+matlab/mean_elements.txt
+
+# Python
+__pycache__/
+
+# macOS
+.DS_Store
