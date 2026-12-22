@@ -1,4 +1,4 @@
-# galilean-librations
+# GALIB: Librations of the Galilean satellites
 
 Code and browser tool for
 
@@ -6,9 +6,43 @@ Code and browser tool for
 
 The rotation of Io, Europa, Ganymede and Callisto is integrated in Euler angles as that of rigid triaxial bodies under the torques of Jupiter and the Sun, with the orbits of the JPL JUP365 ephemerides from 1600 to 2200. A differential correction based on the state transition matrix finds the initial conditions that suppress the free rotational modes, and a frequency analysis (NAFF) of the libration parameters ρ, ισ and τ gives Tables D.1–D.4 of the paper.
 
-**[Open the libration explorer](https://giuliomacri.github.io/galilean-librations/)**: the libration series and their spectra, the spin axis and the orbit normal in the Laplace frame, the Cassini state at true scale or exaggerated, with a globe of each satellite oriented by the model, and the orientation of the pole (α, δ, W) at any date from 1600 to 2200, all computed in the browser. Angles are shown in µrad or arcsec, with the displacement on the surface in metres.
+**[Open the libration explorer](https://giuliomacri.github.io/GALIB/)**: the libration series and their spectra, the spin axis and the orbit normal in the Laplace frame, the Cassini state at true scale or exaggerated, with a globe of each satellite oriented by the model, and the orientation of the pole (α, δ, W) at any date from 1600 to 2200, all computed in the browser. Angles are shown in µrad or arcsec, with the displacement on the surface in metres.
 
 The integrated Euler angles and Tables D.1–D.4 are on Zenodo: [doi:10.5281/zenodo.21440076](https://doi.org/10.5281/zenodo.21440076).
+
+## The paper in brief
+
+<p align="center">
+  <img src="images/galib_cassini_states.png" width="480" alt="Spin axis, orbit normal and Laplace pole in Cassini states I and II, with the obliquity, the inclination and the precession paths">
+  <br>
+  <em>Cassini states I and II (Fig. 2 of the paper).</em>
+</p>
+
+The spin axis **ω** of each satellite, its orbit normal **n** and the normal **p** of its Laplace plane stay nearly coplanar and precess together about **p**: this is a Cassini state. The four Galilean satellites are in Cassini state I, with **n** between **p** and **ω**. The obliquity ε is the angle between **n** and **ω**, the inclination i the angle between **n** and **p**.
+
+<p align="center">
+  <img src="images/galib_spectra.png" width="100%" alt="Amplitude spectra of the Euler angles of Io, Europa, Ganymede and Callisto, with the free frequencies marked by dashed lines">
+  <br>
+  <em>Spectra of the Euler angles φ, θ, ψ (Fig. 3 of the paper).</em>
+</p>
+
+The rotation is integrated with the full triaxial equations of motion in Euler angles. Started from the IAU rotation model, the integration excites the free modes (free precession, libration, nutation and wobble), seen as peaks at the free frequencies (dashed lines) in the faint spectra. For Io the free libration reaches about 8000 µrad, more than 50 times the forced libration at the orbital period. A differential correction based on the state transition matrix adjusts the six initial conditions, the Euler angles and their rates, until the free modes vanish; it converges in a few iterations. The solid spectra are the corrected solutions.
+
+<p align="center">
+  <img src="images/galib_librations.png" width="620" alt="Obliquity, inclination and libration parameters of the four satellites from 1600 to 2200">
+  <br>
+  <em>Obliquity ε (yellow), inclination i (green), θ′ = ι + ρ (red), ισ (blue) and τ (purple), with t in years from J2000 (Fig. 5 of the paper).</em>
+</p>
+
+The corrected solutions give the latitudinal librations ρ and ισ and the longitudinal libration τ from 1600 to 2200. A frequency analysis splits each into 40 periodic terms, identified with combinations of the orbital frequencies: these are Tables D.1–D.4 of the paper, which the browser page evaluates.
+
+<p align="center">
+  <img src="images/galib_spin_axis.png" width="100%" alt="Paths of the spin axis and of the orbit normal on the Laplace plane of each satellite from 1600 to 2200">
+  <br>
+  <em>Spin axis ω (blue) and orbit normal n (orange) projected on the Laplace plane from 1600 to 2200, radius in radians (Fig. 6 of the paper).</em>
+</p>
+
+Over the six centuries the spin axis and the orbit normal precess together about the Laplace pole, retrograde with respect to the orbital motion. The pole right ascension, declination and prime meridian (α, δ, W) follow from these angles in the form used by the IAU. They give a reference rotation model for a rigid satellite, to compare with the librations and obliquities that Juice and Europa Clipper will measure at Ganymede and Europa in the 2030s.
 
 ## Contents
 
@@ -20,6 +54,7 @@ The integrated Euler angles and Tables D.1–D.4 are on Zenodo: [doi:10.5281/zen
 | `matlab/Satellite.m` | Physical and orbital parameters of the four satellites and the SPICE kernels they use |
 | `matlab/*_LP.tf` | SPICE frame kernels of the Laplace frames of the four satellites |
 | `matlab/convert_to_csv.m` | Writes saved integrations (`X_<satellite>.mat`) in the CSV format of the Zenodo dataset |
+| `images/` | Figures of the paper shown in this README |
 | `docs/` | The browser page, served by GitHub Pages |
 | `docs/tools/make_gui_data.py` | Builds `docs/data` from the Zenodo files and JUP365 |
 | `docs/tools/make_textures.py` | Builds the surface maps in `docs/data/textures` from the USGS global mosaics |
