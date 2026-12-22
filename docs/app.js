@@ -14,7 +14,13 @@ const REDUCED = window.matchMedia && window.matchMedia('(prefers-reduced-motion:
 
 const $ = (id) => document.getElementById(id);
 const state = { sat: 'io', t: 0, playing: !REDUCED, speed: 365.25, win: 7305, parSpec: 'tau', parTab: 'rho',
-                sortKey: 'j', sortDir: 1, filter: '', hlTerm: null, camAz: -0.9, camEl: 0.42 };
+                sortKey: 'j', sortDir: 1, filter: '', hlTerm: null, camAz: -0.9, camEl: 0.42, unit: 'urad', scale: 'true' };
+// display units of the libration angles; displacements on the surface use the radii of Table 1 of the paper
+const UNITS = { urad: { k: 1e6, lab: 'µrad', dec: 2 }, arcsec: { k: 180 / Math.PI * 3600, lab: 'arcsec', dec: 3 } };
+const toUnit = (rad) => rad * UNITS[state.unit].k;
+const unitLab = () => UNITS[state.unit].lab;
+const metres = (rad, sat = state.sat) => rad * DATA.satellites[sat].radius_km * 1e3;
+function fmtMetres(m) { const a = Math.abs(m); return fmtNum(m, a >= 100 ? 0 : a >= 10 ? 1 : 2); }
 let DATA = null;
 const MODEL = {};       // per satellite: prepared series
 const ORBIT = {};       // per satellite: {t0, dt, n, xy: Float32Array} or null
@@ -252,13 +258,14 @@ function drawCassini() {
     const ys = v[2] * Math.cos(el) - y1 * Math.sin(el), depth = y1 * Math.cos(el) + v[2] * Math.sin(el);
     return [cx + x1, cy - ys, depth];
   };
-  // Schematic, not to scale: the inclination of the orbit normal is drawn at up to 22 degrees and the
-  // obliquity (spin axis relative to the orbit normal) at up to 10 degrees, as in Fig. 1 of the paper.
+  // True scale by default. The exaggerated view draws the inclination of the orbit normal at up to 22 degrees
+  // and the obliquity (spin axis relative to the orbit normal) at up to 10 degrees, as in Fig. 1 of the paper.
   const s = spinPolar(M, state.t), o = orbitAt(state.sat, state.t);
   const xy = (q) => [q.r * Math.cos(q.ang), q.r * Math.sin(q.ang)];
   const sxy = xy(s), oxy = o ? xy(o) : [0, 0];
-  const k1 = 22 * D2R / (o ? P.rmaxOrbit : P.rmax), k2 = o ? 10 * D2R / P.epsMax : 0;
-  const dxy = o ? [oxy[0] * k1 + (sxy[0] - oxy[0]) * k2, oxy[1] * k1 + (sxy[1] - oxy[1]) * k2] : [sxy[0] * k1, sxy[1] * k1];
+  const exag = state.scale === 'exag';
+  const k1 = exag ? 22 * D2R / (o ? P.rmaxOrbit : P.rmax) : 1, k2 = exag ? (o ? 10 * D2R / P.epsMax : 0) : 1;
+  const dxy = !exag ? sxy : o ? [oxy[0] * k1 + (sxy[0] - oxy[0]) * k2, oxy[1] * k1 + (sxy[1] - oxy[1]) * k2] : [sxy[0] * k1, sxy[1] * k1];
   const dir = (q) => { const r = Math.hypot(q[0], q[1]); return r === 0 ? [0, 0, 1] : [Math.sin(r) * q[0] / r, Math.sin(r) * q[1] / r, Math.cos(r)]; };
   const sv = dir(dxy), nv = o ? dir([oxy[0] * k1, oxy[1] * k1]) : null;
   // Laplace plane
@@ -287,8 +294,9 @@ function drawCassini() {
     a ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]);
   }
   ctx.strokeStyle = 'rgba(29,29,31,0.35)'; ctx.stroke();
-  // arrows
-  const arrow = (v, color, label, lw, side = 1) => {
+  // arrows; labels are placed afterwards so that they never overlap
+  const labels = [];
+  const arrow = (v, color, label, lw) => {
     const a = proj([0, 0, 0]), b = proj(v.map((c) => c * Lv));
     ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = lw;
     ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
@@ -296,19 +304,22 @@ function drawCassini() {
     ctx.beginPath(); ctx.moveTo(b[0], b[1]);
     ctx.lineTo(b[0] - 10 * Math.cos(ang - 0.35), b[1] - 10 * Math.sin(ang - 0.35));
     ctx.lineTo(b[0] - 10 * Math.cos(ang + 0.35), b[1] - 10 * Math.sin(ang + 0.35)); ctx.closePath(); ctx.fill();
-    ctx.font = 'italic 17px ' + getComputedStyle(document.documentElement).getPropertyValue('--math');
-    ctx.textAlign = side > 0 ? 'left' : 'right';
-    ctx.fillText(label, b[0] + 8 * Math.cos(ang) + 6 * side, b[1] + 8 * Math.sin(ang) - 2);
-    ctx.textAlign = 'left';
+    labels.push({ x: b[0] + 8 * Math.cos(ang), y: b[1] + 8 * Math.sin(ang) - 4, color, label });
   };
   arrow([0, 0, 1], C_POLE, 'p', 1.8);
-  // put the labels of n and omega on opposite sides when the arrows are close on screen
-  const pn = nv ? proj(nv.map((c) => c * Lv)) : null, ps_ = proj(sv.map((c) => c * Lv));
-  const sideS = pn && ps_[0] < pn[0] ? -1 : 1;
-  if (nv) arrow(nv, C_ORBIT, 'n', 2.2, -sideS);
-  arrow(sv, C_SPIN, 'ω', 2.2, sideS);
+  if (nv) arrow(nv, C_ORBIT, 'n', 2.2);
+  arrow(sv, C_SPIN, 'ω', 2.2);
+  ctx.font = 'italic 18px ' + getComputedStyle(document.documentElement).getPropertyValue('--math');
+  ctx.textAlign = 'left';
+  const placed = [];
+  for (const L of labels.sort((a, b) => a.x - b.x)) {
+    let x = L.x - 5, y = L.y;
+    while (placed.some((q) => Math.abs(q.x - x) < 14 && Math.abs(q.y - y) < 16)) x += 15;
+    placed.push({ x, y });
+    ctx.fillStyle = L.color; ctx.fillText(L.label, x, y);
+  }
   ctx.font = '12px ' + getComputedStyle(document.body).fontFamily; ctx.fillStyle = '#86868b'; ctx.textAlign = 'left';
-  ctx.fillText(o ? `Not to scale: inclination × ${Math.round(k1)}, obliquity × ${Math.round(k2)}` : `Not to scale: angles × ${Math.round(k1)}`, 10, h - 12);
+  ctx.fillText(!exag ? 'True scale' : o ? `Not to scale: inclination × ${Math.round(k1)}, obliquity × ${Math.round(k2)}` : `Not to scale: angles × ${Math.round(k1)}`, 10, h - 12);
   ctx.textAlign = 'right';
   ctx.fillText(NAMES[state.sat] + ', ' + fmtDate(state.t, false), w - 10, h - 12);
   ctx.textAlign = 'left';
@@ -369,12 +380,13 @@ function drawTs() {
   }
   const N = 800, dt = (t1 - t0) / (N - 1), wmax = TWO_PI / (6 * dt);
   const xt = dateTicks(t0, t1);
-  const W = 1000, H = 170, ml = 62, mr = 10, mt = 8, mb = 24, pw = W - ml - mr, ph = H - mt - mb;
+  const W = 1000, H = 170, ml = 62, mr = 58, mt = 8, mb = 24, pw = W - ml - mr, ph = H - mt - mb;
+  const ku = UNITS[state.unit].k, R = DATA.satellites[state.sat].radius_km * 1e3;
   for (const p of PARAMS) {
     const P = M.P[p], ys = new Float64Array(N), out = { fast: 0 };
     let lo = Infinity, hi = -Infinity, fast = 0;
     for (let k = 0; k < N; k++) {
-      ys[k] = paramAt(P, t0 + k * dt, wmax, out) * 1e6; fast = out.fast * 1e6;
+      ys[k] = paramAt(P, t0 + k * dt, wmax, out) * ku; fast = out.fast * ku;
       lo = Math.min(lo, ys[k] - fast); hi = Math.max(hi, ys[k] + fast);
     }
     const pad_ = (hi - lo) * 0.06 || 1, { ticks, step } = niceTicks(lo - pad_, hi + pad_, 4);
@@ -394,7 +406,17 @@ function drawTs() {
       tx.textContent = lab;
     }
     const tl = svgEl('text', { x: 14, y: mt + ph / 2, 'text-anchor': 'middle', 'font-size': 12, fill: '#86868b', transform: `rotate(-90 14 ${mt + ph / 2})` }, svg);
-    tl.textContent = 'µrad';
+    tl.textContent = unitLab();
+    // second axis: displacement on the surface
+    const m0 = y0 / ku * R, m1 = y1 / ku * R, mt_ = niceTicks(m0, m1, 4);
+    for (const v of mt_.ticks) {
+      if (v < Math.min(m0, m1) || v > Math.max(m0, m1)) continue;
+      const yy = Y(v / R * ku);
+      svgEl('line', { x1: W - mr, x2: W - mr + 4, y1: yy, y2: yy, stroke: '#c7c7cc' }, svg);
+      svgEl('text', { x: W - mr + 7, y: yy + 4, 'text-anchor': 'start', 'font-size': 12, fill: '#86868b' }, svg).textContent = fmtTick(v, mt_.step);
+    }
+    svgEl('line', { x1: W - mr, x2: W - mr, y1: mt, y2: mt + ph, stroke: '#e4e4e9' }, svg);
+    svgEl('text', { x: W - 8, y: mt + ph / 2, 'text-anchor': 'middle', 'font-size': 12, fill: '#86868b', transform: `rotate(90 ${W - 8} ${mt + ph / 2})` }, svg).textContent = 'm';
     if (fast > 0.005 * (hi - lo)) {
       let d = '';
       for (let k = 0; k < N; k++) d += (k ? 'L' : 'M') + X(t0 + k * dt).toFixed(1) + ' ' + Y(ys[k] + fast).toFixed(1);
@@ -407,15 +429,18 @@ function drawTs() {
     if (state.t >= t0 && state.t <= t1) {
       svgEl('line', { x1: X(state.t), x2: X(state.t), y1: mt, y2: mt + ph, stroke: '#1d1d1f', 'stroke-width': 1, 'stroke-dasharray': '3 3' }, svg);
     }
-    $('tsv-' + p).textContent = fmtNum(paramAt(P, state.t) * 1e6, 2) + ' µrad at ' + fmtDate(state.t);
+    const v = paramAt(P, state.t);
+    $('tsv-' + p).textContent = `${fmtNum(toUnit(v), UNITS[state.unit].dec)} ${unitLab()} · ${fmtMetres(metres(v))} m at ${fmtDate(state.t)}`;
   }
 }
 
 /* --------------------------------------------------------------- spectrum */
 function drawSpectrum() {
   const svg = $('spec'), M = MODEL[state.sat], p = state.parSpec, terms = M.S.params[p].terms;
-  const W = 560, H = 330, ml = 56, mr = 14, mt = 12, mb = 42, pw = W - ml - mr, ph = H - mt - mb;
-  const Tmin = Math.min(...terms.map((t) => +t.T)), Tmax = Math.max(...terms.map((t) => +t.T)), smax = Math.max(...terms.map((t) => t.s));
+  const W = 560, H = 330, ml = 56, mr = 52, mt = 12, mb = 42, pw = W - ml - mr, ph = H - mt - mb;
+  const ku = UNITS[state.unit].k * 1e-6, R = DATA.satellites[state.sat].radius_km * 1e3;
+  const amp = (t) => t.s * ku;          // amplitude in the display unit (t.s is in µrad)
+  const Tmin = Math.min(...terms.map((t) => +t.T)), Tmax = Math.max(...terms.map((t) => +t.T)), smax = Math.max(...terms.map(amp));
   const l0 = Math.floor(Math.log10(Tmin)), l1 = Math.ceil(Math.log10(Tmax));
   const { ticks, step } = niceTicks(0, smax * 1.05, 5);
   if (ticks[ticks.length - 1] < smax * 1.02) ticks.push(ticks[ticks.length - 1] + step);
@@ -439,23 +464,31 @@ function drawSpectrum() {
     svgEl('text', { x: X(T) + 4, y: mt + 11, 'font-size': 10.5, fill: '#86868b' }, svg).textContent = lab;
   }
   svgEl('text', { x: ml + pw / 2, y: H - 6, 'text-anchor': 'middle', 'font-size': 12, fill: '#6e6e73' }, svg).textContent = 'Period (days)';
-  svgEl('text', { x: 14, y: mt + ph / 2, 'text-anchor': 'middle', 'font-size': 12, fill: '#6e6e73', transform: `rotate(-90 14 ${mt + ph / 2})` }, svg).textContent = 'Amplitude (µrad)';
+  svgEl('text', { x: 14, y: mt + ph / 2, 'text-anchor': 'middle', 'font-size': 12, fill: '#6e6e73', transform: `rotate(-90 14 ${mt + ph / 2})` }, svg).textContent = `Amplitude (${unitLab()})`;
+  const mTop = y1 / ku * 1e-6 * R, mtk = niceTicks(0, mTop, 5);
+  for (const v of mtk.ticks) {
+    if (v > mTop) continue;
+    const yy = Y(v / R * 1e6 * ku);
+    svgEl('line', { x1: W - mr, x2: W - mr + 4, y1: yy, y2: yy, stroke: '#c7c7cc' }, svg);
+    svgEl('text', { x: W - mr + 7, y: yy + 4, 'font-size': 11, fill: '#86868b' }, svg).textContent = fmtTick(v, mtk.step);
+  }
+  svgEl('text', { x: W - 8, y: mt + ph / 2, 'text-anchor': 'middle', 'font-size': 12, fill: '#6e6e73', transform: `rotate(90 ${W - 8} ${mt + ph / 2})` }, svg).textContent = 'On the surface (m)';
   const g = svgEl('g', {}, svg);
   terms.forEach((t, k) => {
     const x = X(+t.T), hl = state.hlTerm === k;
-    svgEl('line', { x1: x, x2: x, y1: Y(0), y2: Y(t.s), stroke: PCOLOR[p], 'stroke-width': hl ? 3 : 1.6, 'stroke-opacity': t.id ? 1 : 0.5 }, g);
-    svgEl('circle', { cx: x, cy: Y(t.s), r: hl ? 5 : 3.2, fill: t.id ? PCOLOR[p] : '#fff', stroke: PCOLOR[p], 'stroke-width': 1.4 }, g);
+    svgEl('line', { x1: x, x2: x, y1: Y(0), y2: Y(amp(t)), stroke: PCOLOR[p], 'stroke-width': hl ? 3 : 1.6, 'stroke-opacity': t.id ? 1 : 0.5 }, g);
+    svgEl('circle', { cx: x, cy: Y(amp(t)), r: hl ? 5 : 3.2, fill: t.id ? PCOLOR[p] : '#fff', stroke: PCOLOR[p], 'stroke-width': 1.4 }, g);
   });
   svg.onmousemove = (ev) => {
     const r = svg.getBoundingClientRect(), sx = (ev.clientX - r.left) / r.width * W, sy = (ev.clientY - r.top) / r.height * H;
     let best = -1, bd = 14;
-    terms.forEach((t, k) => { const d = Math.hypot(X(+t.T) - sx, Math.max(0, Math.min(sy, Y(0)) - Y(t.s)) * 0.15); if (Math.abs(X(+t.T) - sx) < bd && d < bd) { bd = d; best = k; } });
+    terms.forEach((t, k) => { const d = Math.hypot(X(+t.T) - sx, Math.max(0, Math.min(sy, Y(0)) - Y(amp(t))) * 0.15); if (Math.abs(X(+t.T) - sx) < bd && d < bd) { bd = d; best = k; } });
     const tip = $('spec-tip');
     if (best < 0) { tip.style.display = 'none'; svg.style.cursor = ''; return; }
     const t = terms[best];
-    tip.innerHTML = `<b>j = ${t.j}</b> &nbsp;${t.s.toFixed(2)} µrad<br>T = ${t.T} days (${(t.T / 365.25).toPrecision(4)} yr)<br>φ = ${t.ph} rad` +
+    tip.innerHTML = `<b>j = ${t.j}</b> &nbsp;${fmtAmp(t.s)} ${unitLab()} · ${fmtMetres(metres(t.s * 1e-6))} m<br>T = ${t.T} days (${(t.T / 365.25).toPrecision(4)} yr)<br>φ = ${t.ph} rad` +
       (t.id ? `<br><span style="font-family:var(--math)">${fmtId(t.id)}</span>` : '<br>not identified');
-    tip.style.left = (X(+t.T) / W * r.width) + 'px'; tip.style.top = (Y(t.s) / H * r.height) + 'px'; tip.style.display = 'block';
+    tip.style.left = (X(+t.T) / W * r.width) + 'px'; tip.style.top = (Y(amp(t)) / H * r.height) + 'px'; tip.style.display = 'block';
     svg.style.cursor = 'pointer'; svg.dataset.hover = best;
   };
   svg.onmouseleave = () => { $('spec-tip').style.display = 'none'; delete svg.dataset.hover; };
@@ -470,14 +503,17 @@ function drawSpectrum() {
 }
 
 /* ------------------------------------------------------------------ table */
+// amplitudes are published in µrad with two decimals; arcsec get three
+function fmtAmp(s_urad) { return state.unit === 'urad' ? s_urad.toFixed(2) : (s_urad * 1e-6 * UNITS.arcsec.k).toFixed(3); }
 function drawTable() {
   const M = MODEL[state.sat], terms = M.S.params[state.parTab].terms;
   const f = state.filter.trim().toLowerCase();
-  let rows = terms.map((t, k) => ({ k, j: t.j, s: t.s, T: +t.T, Ty: +t.T / 365.25, ph: +t.ph, id: t.id, Ts: t.T, phs: t.ph }));
+  let rows = terms.map((t, k) => ({ k, j: t.j, s: t.s, m: t.s, T: +t.T, Ty: +t.T / 365.25, ph: +t.ph, id: t.id, Ts: t.T, phs: t.ph }));
   if (f) rows = rows.filter((r) => r.id.toLowerCase().includes(f));
   const key = state.sortKey, dir = state.sortDir;
   rows.sort((a, b) => key === 'id' ? dir * a.id.localeCompare(b.id) : dir * (a[key] - b[key]));
-  $('tbody').innerHTML = rows.map((r) => `<tr data-k="${r.k}"${state.hlTerm === r.k ? ' class="hl"' : ''}><td>${r.j}</td><td>${r.s.toFixed(2)}</td><td>${r.Ts}</td>` +
+  $('th-unit').textContent = unitLab();
+  $('tbody').innerHTML = rows.map((r) => `<tr data-k="${r.k}"${state.hlTerm === r.k ? ' class="hl"' : ''}><td>${r.j}</td><td>${fmtAmp(r.s)}</td><td>${fmtMetres(metres(r.s * 1e-6))}</td><td>${r.Ts}</td>` +
     `<td>${r.Ty >= 100 ? r.Ty.toFixed(1) : r.Ty.toPrecision(4)}</td><td>${r.phs}</td>` +
     (r.id ? `<td class="id">${fmtId(r.id)}</td>` : '<td class="none">–</td>') + '</tr>').join('');
   document.querySelectorAll('table.terms th').forEach((th) => th.setAttribute('aria-sort', th.dataset.k === key ? (dir > 0 ? 'ascending' : 'descending') : 'none'));
@@ -491,9 +527,10 @@ function drawReadouts() {
   $('r-ra').textContent = (I.ra * R2D).toFixed(6);
   $('r-dec').textContent = (I.dec * R2D).toFixed(6);
   $('r-w').textContent = (I.W * R2D).toFixed(6);
-  $('r-rho').textContent = fmtNum(E.rho * 1e6, 2);
-  $('r-isig').textContent = fmtNum(E.isg * 1e6, 2);
-  $('r-tau').textContent = fmtNum(E.tau * 1e6, 2);
+  for (const [id, v] of [['r-rho', E.rho], ['r-isig', E.isg], ['r-tau', E.tau]]) {
+    $(id).textContent = fmtNum(toUnit(v), UNITS[state.unit].dec);
+    $(id + '-u').textContent = `${unitLab()} · ${fmtMetres(metres(v))} m`;
+  }
   const s = spinPolar(M, state.t), o = orbitAt(state.sat, state.t);
   $('r-thp').textContent = (s.r * R2D).toFixed(5);
   if (o) {
@@ -506,17 +543,20 @@ function drawReadouts() {
   const acc = M.S.accuracy_urad, yrs = Math.abs(state.t) / 365.25;
   const key = yrs <= 1 ? '1yr' : yrs <= 10 ? '10yr' : yrs <= 100 ? '100yr' : 'all';
   const within = { '1yr': 'within 1 year of J2000', '10yr': 'within 10 years of J2000', '100yr': 'within 100 years of J2000', all: 'over 1600–2200' }[key];
-  $('pole-acc').textContent = `Accuracy ${within}: ${acc.pole[key].toFixed(1)} µrad on the pole direction and ${acc.W[key].toFixed(1)} µrad on W (RMS against the integrated Euler angles).`;
+  const fa = (u) => fmtNum(toUnit(u * 1e-6), state.unit === 'urad' ? 1 : 2) + ' ' + unitLab() + ` (${fmtMetres(metres(u * 1e-6))} m)`;
+  $('pole-acc').textContent = `Accuracy ${within}: ${fa(acc.pole[key])} on the pole direction and ${fa(acc.W[key])} on W (RMS against the integrated Euler angles).`;
 }
 
 function drawAccuracy() {
   let h = '<thead><tr><th></th><th>±1 yr</th><th>±10 yr</th><th>±100 yr</th><th>All</th></tr></thead><tbody>';
   for (const sat of SATS) {
     const a = DATA.satellites[sat].accuracy_urad;
-    h += `<tr><td>${NAMES[sat]} pole</td>${['1yr', '10yr', '100yr', 'all'].map((k) => `<td>${a.pole[k].toFixed(1)}</td>`).join('')}</tr>`;
-    h += `<tr><td>${NAMES[sat]} <span class="math">W</span></td>${['1yr', '10yr', '100yr', 'all'].map((k) => `<td>${a.W[k].toFixed(1)}</td>`).join('')}</tr>`;
+    const f = (u) => (u * 1e-6 * UNITS[state.unit].k).toFixed(state.unit === 'urad' ? 1 : 2);
+    h += `<tr><td>${NAMES[sat]} pole</td>${['1yr', '10yr', '100yr', 'all'].map((k) => `<td>${f(a.pole[k])}</td>`).join('')}</tr>`;
+    h += `<tr><td>${NAMES[sat]} <span class="math">W</span></td>${['1yr', '10yr', '100yr', 'all'].map((k) => `<td>${f(a.W[k])}</td>`).join('')}</tr>`;
   }
   $('acc').innerHTML = h + '</tbody>';
+  $('acc-unit').textContent = unitLab();
 }
 
 /* --------------------------------------------------------------- controls */
@@ -581,8 +621,11 @@ async function main() {
   bindSeg('seg-win', (v) => { state.win = +v; drawTs(); });
   bindSeg('seg-par-spec', (v) => { state.parSpec = v; state.hlTerm = null; drawSpectrum(); });
   bindSeg('seg-par-tab', (v) => { state.parTab = v; state.hlTerm = null; drawTable(); });
+  bindSeg('seg-unit', (v) => { state.unit = v; drawAccuracy(); render(true); });
+  bindSeg('seg-scale', (v) => { state.scale = v; drawCassini(); });
   setSeg('seg-sat', state.sat); setSeg('seg-speed', state.speed); setSeg('seg-win', state.win);
   setSeg('seg-par-spec', state.parSpec); setSeg('seg-par-tab', state.parTab);
+  setSeg('seg-unit', state.unit); setSeg('seg-scale', state.scale);
   $('play').addEventListener('click', () => setPlaying(!state.playing));
   $('slider').addEventListener('input', (e) => {
     const M = MODEL[state.sat]; state.t = M.span[0] + (M.span[1] - M.span[0]) * e.target.value / 1000; render(false);
@@ -596,7 +639,7 @@ async function main() {
   $('date').addEventListener('keydown', (e) => { if (e.key === 'Enter') { commitDate(); e.target.blur(); } });
   $('filter').addEventListener('input', (e) => { state.filter = e.target.value; drawTable(); });
   document.querySelectorAll('table.terms th').forEach((th) => th.addEventListener('click', () => {
-    if (state.sortKey === th.dataset.k) state.sortDir *= -1; else { state.sortKey = th.dataset.k; state.sortDir = th.dataset.k === 's' ? -1 : 1; }
+    if (state.sortKey === th.dataset.k) state.sortDir *= -1; else { state.sortKey = th.dataset.k; state.sortDir = (th.dataset.k === 's' || th.dataset.k === 'm') ? -1 : 1; }
     drawTable();
   }));
   // drag to rotate the Cassini view

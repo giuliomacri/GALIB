@@ -36,6 +36,8 @@
   :focus-visible { outline: 3px solid rgba(44,106,165,.45); outline-offset: 2px; border-radius: 6px; }
   .math { font-family: var(--math); font-style: italic; font-size: 1.12em; line-height: 1; }
   .ob { text-decoration: overline; }
+  math.eq { font-size: 18px; margin: 12px 0 16px; color: var(--ink); text-align: center; overflow-x: auto; overflow-y: hidden; }
+  math.eq mtd:first-child { text-align: right; } math.eq mtd:last-child { text-align: left; }
   .math sub { font-size: .72em; font-style: normal; }
   .up { font-family: var(--math); font-style: normal; }
 
@@ -66,8 +68,12 @@
   .clock { position: sticky; top: 52px; z-index: 15; background: rgba(255,255,255,.92);
            backdrop-filter: saturate(180%) blur(16px); -webkit-backdrop-filter: saturate(180%) blur(16px);
            border-radius: 18px; padding: 12px 18px; display: grid; gap: 10px 18px; align-items: center;
-           grid-template-columns: auto auto minmax(160px, 1fr) auto; box-shadow: 0 1px 0 rgba(0,0,0,.04); }
-  @media (max-width: 980px) { .clock { grid-template-columns: minmax(0, 1fr); } .clock .seg { display: grid; width: 100%; } .speed { justify-self: stretch; } }
+           grid-template-columns: auto auto minmax(0, 1fr) auto;
+           grid-template-areas: "sat when . units" "slider slider slider speed"; box-shadow: 0 1px 0 rgba(0,0,0,.04); }
+  .clock #seg-sat { grid-area: sat; } .clock .when { grid-area: when; } .clock .slider { grid-area: slider; }
+  .clock .speed { grid-area: speed; } .clock .units { grid-area: units; }
+  @media (max-width: 980px) { .clock { grid-template-columns: minmax(0, 1fr); grid-template-areas: "sat" "when" "slider" "speed" "units"; }
+    .clock .seg { display: grid; width: 100%; } .speed, .units { justify-self: stretch; } }
   @media (max-width: 620px) { .clock { position: static; } .when input { flex: 1; width: auto; min-width: 0; } }
   .seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: #e8e8ed; border-radius: 9px; padding: 2px; }
   .seg button { font: 13px/1 var(--ui); border: 0; background: transparent; color: var(--ink); padding: 7px 11px; border-radius: 7px; cursor: pointer; white-space: nowrap; }
@@ -81,8 +87,8 @@
   .play { width: 34px; height: 34px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; cursor: pointer;
           display: inline-flex; align-items: center; justify-content: center; flex: none; }
   .play svg { width: 14px; height: 14px; }
-  .speed { display: flex; align-items: center; gap: 8px; justify-self: end; }
-  .speed span { font-size: 12.5px; color: var(--ink-2); }
+  .speed, .units { display: flex; align-items: center; gap: 8px; justify-self: end; }
+  .speed > span, .units > span { font-size: 12.5px; color: var(--ink-2); white-space: nowrap; }
   input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 24px; background: transparent; margin: 0; cursor: pointer; --p: 50%; }
   input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px;
     background: linear-gradient(to right, var(--accent) 0 var(--p), #dedee3 var(--p) 100%); }
@@ -145,7 +151,8 @@
   .about { padding: 44px 0 10px; }
   .about h2 { font: 600 26px/1.15 var(--display); letter-spacing: -.02em; margin: 0 0 16px; }
   .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; }
-  @media (max-width: 820px) { .cols { grid-template-columns: 1fr; } }
+  @media (max-width: 820px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 620px) { math.eq { font-size: 15.5px; } }
   .cols h3 { font-size: 15px; margin: 0 0 6px; }
   .cols p { margin: 0 0 8px; color: var(--ink-2); font-size: 14.5px; }
   footer { border-top: 1px solid var(--hairline); margin-top: 36px; padding: 22px 0 40px; font-size: 13px; color: var(--ink-2); }
@@ -187,6 +194,11 @@
         <button data-v="1">1 d/s</button><button data-v="30">1 mo/s</button><button data-v="365.25">1 yr/s</button><button data-v="3652.5">10 yr/s</button>
       </div>
     </div>
+    <div class="units"><span>Angles in</span>
+      <div class="seg small" id="seg-unit" role="group" aria-label="Unit of the libration angles">
+        <button data-v="urad">µrad</button><button data-v="arcsec">arcsec</button>
+      </div>
+    </div>
   </div>
 
   <div class="stack" style="margin-top:24px">
@@ -210,11 +222,14 @@
       <section class="panel" aria-labelledby="h-cassini">
         <div class="panel-head">
           <h2 id="h-cassini">Cassini state</h2>
-          <div class="legend">
-            <span><i style="background:var(--c-pole)"></i><span class="up">p</span> Laplace pole</span>
-            <span><i style="background:var(--c-orbit)"></i><span class="up">n</span> orbit normal</span>
-            <span><i style="background:var(--c-spin)"></i><span class="up">ω</span> spin axis</span>
+          <div class="seg small" id="seg-scale" role="group" aria-label="Scale of the angles">
+            <button data-v="true">True scale</button><button data-v="exag">Exaggerated</button>
           </div>
+        </div>
+        <div class="legend" style="margin:-4px 0 4px">
+          <span><i style="background:var(--c-pole)"></i><span class="math">p</span>&nbsp; Laplace pole</span>
+          <span><i style="background:var(--c-orbit)"></i><span class="math">n</span>&nbsp; orbit normal</span>
+          <span><i style="background:var(--c-spin)"></i><span class="math">ω</span>&nbsp; spin axis</span>
         </div>
         <div class="fig"><canvas id="cassini"></canvas></div>
         <div class="readout">
@@ -223,8 +238,8 @@
           <div class="kv"><div class="k">Orbit inclination <span class="math">i</span></div><div class="v" id="r-inc">–</div><div class="u">degrees</div></div>
         </div>
         <p class="caption" id="cassini-cap">In Cassini state I the three vectors stay nearly coplanar and co-precess about the Laplace pole,
-          with the orbit normal between the Laplace pole and the spin axis. The angles are exaggerated, the obliquity more than the inclination,
-          as in Fig. 1 of the paper; drag to rotate the view. The values below are the true ones.</p>
+          with the orbit normal between the Laplace pole and the spin axis. At true scale they are less than half a degree apart;
+          the exaggerated view enlarges the inclination and, more, the obliquity, as in Fig. 1 of the paper. Drag to rotate the view.</p>
       </section>
     </div>
 
@@ -261,9 +276,9 @@
           <div class="kv big"><div class="k">Prime meridian <span class="math">W</span></div><div class="v" id="r-w">–</div><div class="u">degrees</div></div>
         </div>
         <div class="readout">
-          <div class="kv"><div class="k"><span class="math">ρ</span></div><div class="v" id="r-rho">–</div><div class="u">µrad</div></div>
-          <div class="kv"><div class="k"><span class="math">ισ</span></div><div class="v" id="r-isig">–</div><div class="u">µrad</div></div>
-          <div class="kv"><div class="k"><span class="math">τ</span></div><div class="v" id="r-tau">–</div><div class="u">µrad</div></div>
+          <div class="kv"><div class="k"><span class="math">ρ</span></div><div class="v" id="r-rho">–</div><div class="u" id="r-rho-u">µrad</div></div>
+          <div class="kv"><div class="k"><span class="math">ισ</span></div><div class="v" id="r-isig">–</div><div class="u" id="r-isig-u">µrad</div></div>
+          <div class="kv"><div class="k"><span class="math">τ</span></div><div class="v" id="r-tau">–</div><div class="u" id="r-tau-u">µrad</div></div>
         </div>
         <p class="caption" id="pole-acc">–</p>
         <p class="caption">Built from the libration series, the mean elements and the rotation from the Laplace frame to the ICRF,
@@ -287,7 +302,8 @@
         <table class="terms">
           <thead><tr>
             <th data-k="j" aria-sort="ascending"><span class="math">j</span></th>
-            <th data-k="s">Amplitude <span class="math">s<sub>j</sub></span> (µrad)</th>
+            <th data-k="s">Amplitude <span class="math">s<sub>j</sub></span> (<span id="th-unit">µrad</span>)</th>
+            <th data-k="m">On the surface (m)</th>
             <th data-k="T">Period <span class="math">T<sub>j</sub></span> (days)</th>
             <th data-k="Ty">Period (years)</th>
             <th data-k="ph">Phase <span class="math">φ<sub>j</sub></span> (rad)</th>
@@ -311,23 +327,44 @@
         <p>The Euler angles of each satellite were integrated as a rigid triaxial body under the torques of Jupiter and the Sun,
           with the orbits of the JPL JUP365 ephemerides from 1600 to 2200. The initial conditions were corrected with the
           state transition matrix so that the free modes are suppressed.</p>
-        <p>In the Laplace frame the Euler angles are written as <span class="math">θ′</span> = <span class="math">ι</span> + <span class="math">ρ</span>,
-          <span class="math">φ′</span> = <span class="math ob">Ω</span> + <span class="math">σ</span>,
-          <span class="math">ψ′</span> = <span class="math ob">u</span> + π − <span class="math">σ</span> + <span class="math">τ</span>.</p>
+        <p>In the Laplace frame of each satellite the Euler angles are written as</p>
+        <math display="block" class="eq">
+          <mtable columnalign="right center left">
+            <mtr><mtd><mrow><mi>θ</mi><mo lspace="0" rspace="0">′</mo></mrow></mtd><mtd><mo>=</mo></mtd><mtd><mi>ι</mi><mo>+</mo><mi>ρ</mi><mo>,</mo></mtd></mtr>
+            <mtr><mtd><mrow><mi>φ</mi><mo lspace="0" rspace="0">′</mo></mrow></mtd><mtd><mo>=</mo></mtd><mtd><mover accent="true"><mi mathvariant="normal">Ω</mi><mo>¯</mo></mover><mo>+</mo><mi>σ</mi><mo>,</mo></mtd></mtr>
+            <mtr><mtd><mrow><mi>ψ</mi><mo lspace="0" rspace="0">′</mo></mrow></mtd><mtd><mo>=</mo></mtd><mtd><mover accent="true"><mi>u</mi><mo>¯</mo></mover><mo>+</mo><mi>π</mi><mo>−</mo><mi>σ</mi><mo>+</mo><mi>τ</mi><mo>,</mo></mtd></mtr>
+          </mtable>
+        </math>
+        <p>where <span class="math">ι</span> is the mean inclination of the equator to the Laplace plane, and
+          <span class="up ob">Ω</span> and <span class="math ob">u</span> are the mean longitude of the node and the mean argument
+          of latitude of the orbit. <span class="math">τ</span> is the libration in longitude; <span class="math">ρ</span> and
+          <span class="math">ισ</span> are the latitudinal librations.</p>
       </div>
       <div>
         <h3>What the page computes</h3>
-        <p>Everything is evaluated in your browser from the 40 terms of each parameter, the mean elements
-          <span class="math ob">Ω</span>, <span class="math ob">u</span>, <span class="math">ι</span> and the rotation from the Laplace frame to the ICRF.
-          The orbit normal comes from JUP365, sampled every few days.</p>
+        <p>Each libration parameter is evaluated in your browser as</p>
+        <math display="block" class="eq">
+          <mrow><mi>ξ</mi><mo stretchy="false">(</mo><mi>t</mi><mo stretchy="false">)</mo><mo>=</mo>
+            <munderover><mo>∑</mo><mrow><mi>j</mi><mo>=</mo><mn>1</mn></mrow><mn>40</mn></munderover>
+            <msub><mi>s</mi><mi>j</mi></msub><mspace width="0.2em"></mspace><mi>sin</mi><mo>⁡</mo><mrow><mo>(</mo><mfrac><mrow><mn>2</mn><mi>π</mi><mi>t</mi></mrow><msub><mi>T</mi><mi>j</mi></msub></mfrac><mo>+</mo><msub><mi>φ</mi><mi>j</mi></msub><mo>)</mo></mrow>
+            <mo>+</mo><msub><mi>a</mi><mn>0</mn></msub><mo>+</mo><msub><mi>a</mi><mn>1</mn></msub><mi>c</mi><mo>+</mo><msub><mi>a</mi><mn>2</mn></msub><msup><mi>c</mi><mn>2</mn></msup><mo>,</mo></mrow>
+        </math>
+        <p>with <span class="math">t</span> in days and <span class="math">c</span> in Julian centuries from J2000.0 (TDB).
+          The Euler angles above are rotated to the ICRF through the Laplace frame, and the pole and prime meridian follow as</p>
+        <math display="block" class="eq">
+          <mrow><mi>α</mi><mo>=</mo><mi>φ</mi><mo>−</mo><mfrac><mi>π</mi><mn>2</mn></mfrac><mo>,</mo><mspace width="1em"></mspace>
+            <mi>δ</mi><mo>=</mo><mfrac><mi>π</mi><mn>2</mn></mfrac><mo>−</mo><mi>θ</mi><mo>,</mo><mspace width="1em"></mspace>
+            <mi>W</mi><mo>=</mo><mi>ψ</mi><mo>.</mo></mrow>
+        </math>
         <p>The tables print periods to five significant digits. That is enough near J2000, but the short-period terms drift
           out of phase over centuries, so the page uses periods and phases refined against the integrated Euler angles,
-          each within the last printed digit, and a quadratic polynomial fitted to the same data.
-          The tables show the published values.</p>
+          each within the last printed digit, and the quadratic polynomial fitted to the same data.
+          The tables show the published values. Displacements on the surface are the angle times the radius of
+          Table 1 of the paper; the orbit normal comes from JUP365, sampled once a day.</p>
       </div>
       <div>
         <h3>Accuracy</h3>
-        <p>RMS difference from the integrated Euler angles on Zenodo, in µrad, for the pole direction and for <span class="math">W</span>,
+        <p>RMS difference from the integrated Euler angles on Zenodo, in <span id="acc-unit">µrad</span>, for the pole direction and for <span class="math">W</span>,
           within 1, 10 and 100 years of J2000 and over the whole span.</p>
         <table class="acc" id="acc"></table>
       </div>

@@ -6,7 +6,7 @@ Code and browser tool for
 
 The rotation of Io, Europa, Ganymede and Callisto is integrated in Euler angles as that of rigid triaxial bodies under the torques of Jupiter and the Sun, with the orbits of the JPL JUP365 ephemerides from 1600 to 2200. A differential correction based on the state transition matrix finds the initial conditions that suppress the free rotational modes, and a frequency analysis (NAFF) of the libration parameters ρ, ισ and τ gives Tables D.1–D.4 of the paper.
 
-**[Open the libration explorer](https://giuliomacri.github.io/galilean-librations/)**: the libration series and their spectra, the spin axis and the orbit normal in the Laplace frame, and the orientation of the pole (α, δ, W) at any date from 1600 to 2200, all computed in the browser.
+**[Open the libration explorer](https://giuliomacri.github.io/galilean-librations/)**: the libration series and their spectra, the spin axis and the orbit normal in the Laplace frame, the Cassini state at true scale or exaggerated, and the orientation of the pole (α, δ, W) at any date from 1600 to 2200, all computed in the browser. Angles are shown in µrad or arcsec, with the displacement on the surface in metres.
 
 The integrated Euler angles and Tables D.1–D.4 are on Zenodo: [doi:10.5281/zenodo.21440076](https://doi.org/10.5281/zenodo.21440076).
 
@@ -60,7 +60,8 @@ The page in `docs/` evaluates, for the selected satellite and date,
 
 - θ′ = ι + ρ, φ′ = Ω̄ + σ, ψ′ = ū + π − σ + τ from the 40 terms of each parameter in Tables D.1–D.4 and the mean elements Ω̄, ū, ι of the paper;
 - the rotation to the ICRF through the Laplace frame (the matrices of `matlab/*_LP.tf`), and from it α = φ − 90°, δ = 90° − θ, W = ψ;
-- the orbit normal from JUP365, sampled once a day (`docs/data/orbit_<satellite>.bin`).
+- the orbit normal from JUP365, sampled once a day (`docs/data/orbit_<satellite>.bin`);
+- displacements on the surface as the angle times the radius of Table 1 of the paper (Io 1821.6 km, Europa 1565.0 km, Ganymede 2631.2 km, Callisto 2410.3 km).
 
 The tables print periods to five significant digits. That is enough near J2000, but the short-period terms drift out of phase over centuries (for Io, τ would be off by about 110 µrad RMS within ten years of J2000). The page therefore uses periods and phases refined against the integrated Euler angles, each kept within the last printed digit of the table, and a quadratic polynomial fitted to the same data. The tables on the page show the published values. RMS difference from the integrated Euler angles, in µrad:
 

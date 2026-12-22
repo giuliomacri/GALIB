@@ -13,7 +13,7 @@ For each satellite it
      by more than 0.01 rad over the span, keeping each value within the last
      printed digit of the table, and fits a quadratic polynomial;
   4. measures the RMS difference of the pole direction and of W from the
-     integrated Euler angles;
+     integrated Euler angles, and stores the radius of Table 1 of the paper;
   5. samples the orbit normal (relative to Jupiter) from JUP365 once a day and
      writes it in the Laplace frame as float32 (x, y) pairs.
 
@@ -37,6 +37,8 @@ MEAN = {'io':       (260.516327, -0.1328044705, 119.422288, 203.6217627661, 0.03
         'europa':   (184.059434, -0.0326353804, 30.416344, 101.4073597306, 0.52008),
         'ganymede': (58.974148, -0.0071736337, 162.670010, 50.3247810105, 0.22122),
         'callisto': (309.351743, -0.0017361439, 131.009457, 21.5728084081, 0.39226)}
+# Radii (km) of Table 1 of the paper, for displacements on the surface
+RADIUS = {'io': 1821.6, 'europa': 1565.0, 'ganymede': 2631.2, 'callisto': 2410.3}
 WINDOWS = {'1yr': 365.25, '10yr': 3652.5, '100yr': 36525.0, 'all': 1e9}
 
 
@@ -172,7 +174,7 @@ def build(sat, args):
     lib = libration_from_euler(td, E, RPI, sat)
     O0, Od, u0, ud, iota_deg = MEAN[sat]
     S = {'mean': {'Omega0_deg': O0, 'Omegadot_deg_day': Od, 'u0_deg': u0, 'udot_deg_day': ud, 'iota_deg': iota_deg},
-         'R_PI': RPI.tolist(), 'params': {}, 'span_days': [float(td.min()), float(td.max())]}
+         'R_PI': RPI.tolist(), 'radius_km': RADIUS[sat], 'params': {}, 'span_days': [float(td.min()), float(td.max())]}
     fit = {}
     for p in PARAMS:
         T, ph, a = refine(td, lib[p], rows, p)
