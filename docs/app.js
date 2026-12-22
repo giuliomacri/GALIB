@@ -14,7 +14,7 @@ const REDUCED = window.matchMedia && window.matchMedia('(prefers-reduced-motion:
 
 const $ = (id) => document.getElementById(id);
 const state = { sat: 'io', t: 0, playing: !REDUCED, speed: 365.25, win: 7305, parSpec: 'tau', parTab: 'rho',
-                sortKey: 'j', sortDir: 1, filter: '', hlTerm: null, camAz: -0.9, camEl: 0.42, unit: 'urad', scale: 'true' };
+                sortKey: 'j', sortDir: 1, filter: '', hlTerm: null, camAz: -0.9, camEl: 0.42, unit: 'urad', scale: 'exag' };
 // display units of the libration angles; displacements on the surface use the radii of Table 1 of the paper
 const UNITS = { urad: { k: 1e6, lab: 'µrad', dec: 2 }, arcsec: { k: 180 / Math.PI * 3600, lab: 'arcsec', dec: 3 } };
 const toUnit = (rad) => rad * UNITS[state.unit].k;
@@ -25,6 +25,7 @@ let DATA = null;
 const MODEL = {};       // per satellite: prepared series
 const ORBIT = {};       // per satellite: {t0, dt, n, xy: Float32Array} or null
 const PATHS = {};       // per satellite: precomputed full-span paths
+const TEX = {};         // per satellite: surface map {w, h, px} once loaded, 'loading' or null
 
 /* ------------------------------------------------------------------ time */
 function tdToDate(td) { return new Date(J2000_MS + td * 86400000); }
@@ -247,16 +248,73 @@ function drawPolar() {
 }
 
 /* ---------------------------------------------------------- Cassini state */
+// Surface maps (docs/data/textures, from the USGS Voyager-Galileo mosaics): simple cylindrical,
+// east longitude 0 to 360 deg from the left edge, latitude +90 to -90 deg from the top.
+function loadTexture(sat) {
+  if (sat in TEX) return;
+  TEX[sat] = 'loading';
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+    TEX[sat] = { w: c.width, h: c.height, px: g.getImageData(0, 0, c.width, c.height).data };
+    if (state.sat === sat) drawCassini();
+  };
+  img.onerror = () => { TEX[sat] = null; };
+  img.src = `data/textures/${sat}.jpg`;
+}
+let globeCanvas = null;
+// Orthographic globe of radius Rs (CSS px) centred at (cx, cy). B: rows are the body axes in the Laplace frame.
+function drawGlobe(ctx, T, B, cx, cy, Rs, az, el) {
+  const dpr = window.devicePixelRatio || 1, n = Math.ceil(2 * Rs * dpr) + 2;
+  if (!globeCanvas) globeCanvas = document.createElement('canvas');
+  if (globeCanvas.width !== n) { globeCanvas.width = n; globeCanvas.height = n; }
+  const g = globeCanvas.getContext('2d'), im = g.createImageData(n, n), out = im.data, px = T.px, tw = T.w, th = T.h;
+  const ca = Math.cos(az), sa = Math.sin(az), ce = Math.cos(el), se = Math.sin(el);
+  const [b0, b1, b2] = B;
+  const L = normalize([-0.45, 0.5, 0.74]);                 // light from the upper left, as in the plain sphere
+  const half = n / 2, rpx = Rs * dpr;
+  for (let j = 0; j < n; j++) {
+    const ny = (half - (j + 0.5)) / rpx;
+    for (let i = 0; i < n; i++) {
+      const nx = ((i + 0.5) - half) / rpx, rr = nx * nx + ny * ny;
+      if (rr > 1 + 2 / rpx) continue;
+      const cov = Math.max(0, Math.min(1, (1 - Math.sqrt(rr)) * rpx + 0.5));
+      if (cov <= 0) continue;
+      const nz = Math.sqrt(Math.max(0, 1 - rr));
+      // screen (x right, y up, z towards the viewer) to the Laplace frame: inverse of proj() in drawCassini
+      const x1 = -nx, v2 = ny * ce + nz * se, y1 = nz * ce - ny * se;
+      const v0 = x1 * ca + y1 * sa, v1 = -x1 * sa + y1 * ca;
+      const bx = b0[0] * v0 + b0[1] * v1 + b0[2] * v2, by = b1[0] * v0 + b1[1] * v1 + b1[2] * v2, bz = b2[0] * v0 + b2[1] * v1 + b2[2] * v2;
+      let u = Math.atan2(by, bx) / TWO_PI; u -= Math.floor(u);
+      const v = (0.5 - Math.asin(Math.max(-1, Math.min(1, bz))) / PI) * th - 0.5;
+      const x = u * tw - 0.5, x0 = Math.floor(x), fx = x - x0, y0 = Math.max(0, Math.min(th - 2, Math.floor(v))), fy = Math.max(0, Math.min(1, v - y0));
+      const xa = ((x0 % tw) + tw) % tw, xb = (xa + 1) % tw;
+      const p00 = 4 * (y0 * tw + xa), p01 = 4 * (y0 * tw + xb), p10 = p00 + 4 * tw, p11 = p01 + 4 * tw;
+      const w00 = (1 - fx) * (1 - fy), w01 = fx * (1 - fy), w10 = (1 - fx) * fy, w11 = fx * fy;
+      const lam = Math.max(0, nx * L[0] + ny * L[1] + nz * L[2]);
+      const sh = 0.38 + 0.8 * lam;
+      const o = 4 * (j * n + i);
+      out[o] = sh * (w00 * px[p00] + w01 * px[p01] + w10 * px[p10] + w11 * px[p11]);
+      out[o + 1] = sh * (w00 * px[p00 + 1] + w01 * px[p01 + 1] + w10 * px[p10 + 1] + w11 * px[p11 + 1]);
+      out[o + 2] = sh * (w00 * px[p00 + 2] + w01 * px[p01 + 2] + w10 * px[p10 + 2] + w11 * px[p11 + 2]);
+      out[o + 3] = 255 * cov;
+    }
+  }
+  g.putImageData(im, 0, 0);
+  ctx.drawImage(globeCanvas, cx - n / (2 * dpr), cy - n / (2 * dpr), n / dpr, n / dpr);
+}
+
 function drawCassini() {
   const { ctx, w, h } = setupCanvas($('cassini'), 1);
   const M = MODEL[state.sat], P = PATHS[state.sat];
   ctx.clearRect(0, 0, w, h);
   const cx = w / 2, cy = h * 0.56, Rs = Math.min(w, h) * 0.16, Lv = Math.min(w, h) * 0.36;
   const az = state.camAz, el = state.camEl;
-  const proj = (v) => {           // world z up; camera azimuth az, elevation el
+  const proj = (v) => {           // world z up; camera azimuth az, elevation el above the Laplace plane
     const x1 = v[0] * Math.cos(az) - v[1] * Math.sin(az), y1 = v[0] * Math.sin(az) + v[1] * Math.cos(az);
     const ys = v[2] * Math.cos(el) - y1 * Math.sin(el), depth = y1 * Math.cos(el) + v[2] * Math.sin(el);
-    return [cx + x1, cy - ys, depth];
+    return [cx - x1, cy - ys, depth];   // depth > 0: towards the viewer; screen x = -x1 keeps the view right-handed
   };
   // True scale by default. The exaggerated view draws the inclination of the orbit normal at up to 22 degrees
   // and the obliquity (spin axis relative to the orbit normal) at up to 10 degrees, as in Fig. 1 of the paper.
@@ -282,18 +340,32 @@ function drawCassini() {
   };
   cone(sv, C_SPIN);
   if (nv) cone(nv, C_ORBIT);
-  // body
-  const g = ctx.createRadialGradient(cx - Rs * 0.35, cy - Rs * 0.4, Rs * 0.1, cx, cy, Rs);
-  g.addColorStop(0, '#f3efe6'); g.addColorStop(1, '#b9b2a3');
-  ctx.beginPath(); ctx.arc(cx, cy, Rs, 0, TWO_PI); ctx.fillStyle = g; ctx.fill();
-  // equator of the body, normal to the spin axis
+  // body: the surface map oriented by the Euler angles of the model, with the displayed spin axis.
+  // phi' + psi' is kept when the axis is exaggerated, so that the prime meridian keeps its direction.
+  // Faster than one day per second the rotation is sampled once per orbit, at the ascending node (u = 0).
+  const T = TEX[state.sat];
+  if (T && typeof T === 'object') {
+    const E = laplaceEuler(M, state.t), m = M.S.mean;
+    const strobe = state.playing && state.speed > 1;
+    const psp = strobe ? E.psp - (m.u0_deg + m.udot_deg_day * state.t) * D2R : E.psp;
+    const thd = Math.hypot(dxy[0], dxy[1]), fpd = Math.atan2(dxy[1], dxy[0]) + PI / 2;
+    drawGlobe(ctx, T, R313(fpd, thd, psp + E.fp - fpd), cx, cy, Rs, az, el);
+  } else {
+    if (T === undefined) loadTexture(state.sat);
+    const g = ctx.createRadialGradient(cx - Rs * 0.35, cy - Rs * 0.4, Rs * 0.1, cx, cy, Rs);
+    g.addColorStop(0, '#f3efe6'); g.addColorStop(1, '#b9b2a3');
+    ctx.beginPath(); ctx.arc(cx, cy, Rs, 0, TWO_PI); ctx.fillStyle = g; ctx.fill();
+  }
+  // equator of the body, normal to the spin axis (front half only)
   const e1 = normalize(cross(sv, [0, 0, 1]).every((c) => Math.abs(c) < 1e-12) ? [1, 0, 0] : cross(sv, [0, 0, 1])), e2 = cross(sv, e1);
   ctx.beginPath();
-  for (let a = 0; a <= 64; a++) {
-    const t = a / 64 * TWO_PI, v = [0, 1, 2].map((i) => Rs * (e1[i] * Math.cos(t) + e2[i] * Math.sin(t))), p = proj(v);
-    a ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]);
+  let pen = false;
+  for (let a = 0; a <= 128; a++) {
+    const t = a / 128 * TWO_PI, v = [0, 1, 2].map((i) => Rs * (e1[i] * Math.cos(t) + e2[i] * Math.sin(t))), p = proj(v);
+    if (p[2] < 0) { pen = false; continue; }
+    pen ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); pen = true;
   }
-  ctx.strokeStyle = 'rgba(29,29,31,0.35)'; ctx.stroke();
+  ctx.strokeStyle = T && typeof T === 'object' ? 'rgba(255,255,255,0.55)' : 'rgba(29,29,31,0.35)'; ctx.stroke();
   // arrows; labels are placed afterwards so that they never overlap
   const labels = [];
   const arrow = (v, color, label, lw) => {
@@ -604,6 +676,7 @@ async function loadOrbit(sat) {
 async function selectSat(sat) {
   state.sat = sat; state.hlTerm = null; setSeg('seg-sat', sat);
   await loadOrbit(sat);
+  loadTexture(sat);
   if (!PATHS[sat]) buildPaths(sat);
   const has = !!ORBIT[sat];
   $('orbit-missing').hidden = has; $('lg-orbit').style.display = has ? '' : 'none';
